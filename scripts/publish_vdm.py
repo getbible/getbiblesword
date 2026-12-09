@@ -16,8 +16,6 @@ import time
 import uuid
 
 REPOSITORY = 'getbible/getbiblesword'
-ORIGIN = 'https://get.vastdevelopmentmethod.com'
-REGISTRY = f'{ORIGIN}/api/packages/getBible/generic'
 TAG = re.compile(r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
 
 
@@ -147,8 +145,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('tag', help='published stable GitHub release tag, e.g. v0.4.0')
     args = parser.parse_args()
-    if os.environ.get('VDM_PACKAGES_URL', '').rstrip('/') not in ('', ORIGIN):
-        raise RuntimeError(f'VDM_PACKAGES_URL must be {ORIGIN}')
+    origin = os.environ.get('VDM_PACKAGES_URL', '')
+    if not re.fullmatch(r'https://(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?/?', origin):
+        raise RuntimeError('Set VDM_PACKAGES_URL to the HTTPS origin of the package registry')
+    registry = f"{origin.rstrip('/')}/api/packages/getBible/generic"
     user = os.environ.pop('VDM_PACKAGES_USER', '')
     token = os.environ.pop('VDM_PACKAGES_TOKEN', '')
     if not user or not token:
@@ -159,11 +159,11 @@ def main():
         version = manifest['version']
         auth = f'{user}:{token}'
         for name in [*sorted(manifest['assets']), 'release.json']:
-            url = f'{REGISTRY}/getbiblesword/{version}/{name}'
+            url = f'{registry}/getbiblesword/{version}/{name}'
             publish_file(directory / name, url, auth)
             print(f'Verified {url}', flush=True)
         if gh_api('releases/latest')['id'] == manifest['release_id']:
-            url = f'{REGISTRY}/getbiblesword-stable/{version}/release.json'
+            url = f'{registry}/getbiblesword-stable/{version}/release.json'
             publish_file(directory / 'release.json', url, auth)
             print(f'Verified stable channel {url}', flush=True)
 

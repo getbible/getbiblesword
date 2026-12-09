@@ -199,7 +199,7 @@ existing GitHub Release assets to the public VDM `getBible/getbiblesword`
 generic package. It also archives the exact tagged getBibleSword source.
 `getbiblesword-stable` advertises the verified current release. Run **Publish
 getBibleSword to VDM** on `main` with an existing tag to backfill or retry.
-The repository needs the `VDM_PACKAGES_USER` Actions variable and the
-`VDM_PACKAGES_TOKEN` Actions secret for a publisher with write access to the
-VDM `getBible` packages. The optional `VDM_PACKAGES_URL` variable is the
-origin `https://get.vastdevelopmentmethod.com`. Consumers use anonymous GET.
+The publisher reads the organization Actions variables `VDM_PACKAGES_URL`
+(the registry's HTTPS origin) and `VDM_PACKAGES_USER`, and the organization
+secret `VDM_PACKAGES_TOKEN`. The publishing account needs write access to the
+registry's `getBible` packages. Consumers use anonymous GET.

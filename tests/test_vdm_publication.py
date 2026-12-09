@@ -16,7 +16,7 @@ from scripts import publish_vdm as publisher
 
 class PackageFileTests(unittest.TestCase):
     url = (
-        "https://get.vastdevelopmentmethod.com/api/packages/getBible/"
+        "https://packages.example.test/api/packages/getBible/"
         "generic/getbiblesword/0.4.0/file"
     )
     credential = "publisher:test"
@@ -154,7 +154,7 @@ class ReleaseManifestTests(unittest.TestCase):
 
 
 class StableChannelTests(unittest.TestCase):
-    origin = "https://get.vastdevelopmentmethod.com/api/packages/getBible/generic"
+    origin = "https://packages.example.test:8443/api/packages/getBible/generic"
 
     def run_publisher(self, latest_id, transfer):
         manifest = {
@@ -165,7 +165,7 @@ class StableChannelTests(unittest.TestCase):
         environment = {
             "VDM_PACKAGES_USER": "publisher",
             "VDM_PACKAGES_TOKEN": "test",
-            "VDM_PACKAGES_URL": "https://get.vastdevelopmentmethod.com",
+            "VDM_PACKAGES_URL": "https://packages.example.test:8443/",
         }
         with (
             patch.dict(os.environ, environment),
@@ -176,6 +176,20 @@ class StableChannelTests(unittest.TestCase):
             patch("builtins.print"),
         ):
             publisher.main()
+
+    def test_missing_or_invalid_registry_stops_before_staging(self):
+        for origin in (None, "", "http://packages.example.test", "https://user@packages.example.test",
+                       "https://packages.example.test/api", "https://packages.example.test?query"):
+            with self.subTest(origin=origin):
+                environment = {} if origin is None else {"VDM_PACKAGES_URL": origin}
+                with (
+                    patch.dict(os.environ, environment, clear=True),
+                    patch.object(sys, "argv", ["publish_vdm.py", "v0.4.0"]),
+                    patch.object(publisher, "stage_release") as stage,
+                    self.assertRaisesRegex(RuntimeError, "VDM_PACKAGES_URL"),
+                ):
+                    publisher.main()
+                stage.assert_not_called()
 
     def test_stable_channel_commits_after_all_versioned_files_are_verified(self):
         urls = []
