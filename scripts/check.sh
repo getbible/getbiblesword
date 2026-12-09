@@ -41,4 +41,6 @@ done < <(find "$repository_root" \
         -name '*.sh' \
     \) -print | sort)
 
+python3 "$repository_root/tests/test_vdm_publication.py"
+
 echo 'Repository checks passed'
