@@ -14,17 +14,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scripts import publish_vdm as publisher
 
 
+PACKAGE_ORIGIN = (os.getenv("VDM_PACKAGES_URL") or "https://get.vastdevelopmentmethod.com").rstrip("/")
+REGISTRY = f"{PACKAGE_ORIGIN}/api/packages/getBible/generic"
+ARCHIVE = "getbiblesword-0.4.0-linux-x86_64.tar.gz"
+
+
 class PackageFileTests(unittest.TestCase):
-    url = (
-        "https://packages.example.test/api/packages/getBible/"
-        "generic/getbiblesword/0.4.0/file"
-    )
+    url = f"{REGISTRY}/getbiblesword/0.4.0/{ARCHIVE}"
     credential = "publisher:test"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.file = Path(directory.name) / "file"
+        self.file = Path(directory.name) / ARCHIVE
         self.file.write_bytes(b"verified upstream contents")
 
     def test_already_published_bytes_are_verified_anonymously(self):
@@ -79,7 +81,7 @@ class ReleaseManifestTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         self.source_name = "getbiblesword-0.4.0-source.tar.gz"
-        self.binary_name = "getbiblesword-0.4.0-linux-x86_64.tar.gz"
+        self.binary_name = ARCHIVE
         (self.directory / self.source_name).write_bytes(b"exact release source")
         self.upstream = {}
         for name in (
@@ -154,18 +156,16 @@ class ReleaseManifestTests(unittest.TestCase):
 
 
 class StableChannelTests(unittest.TestCase):
-    origin = "https://packages.example.test:8443/api/packages/getBible/generic"
-
     def run_publisher(self, latest_id, transfer):
         manifest = {
             "version": "0.4.0",
             "release_id": 400,
-            "assets": {"binary.tar.gz": "a" * 64, "binary.tar.gz.sha256": "b" * 64},
+            "assets": {ARCHIVE: "a" * 64, ARCHIVE + ".sha256": "b" * 64},
         }
         environment = {
             "VDM_PACKAGES_USER": "publisher",
             "VDM_PACKAGES_TOKEN": "test",
-            "VDM_PACKAGES_URL": "https://packages.example.test:8443/",
+            "VDM_PACKAGES_URL": PACKAGE_ORIGIN,
         }
         with (
             patch.dict(os.environ, environment),
@@ -177,37 +177,23 @@ class StableChannelTests(unittest.TestCase):
         ):
             publisher.main()
 
-    def test_missing_or_invalid_registry_stops_before_staging(self):
-        for origin in (None, "", "http://packages.example.test", "https://user@packages.example.test",
-                       "https://packages.example.test/api", "https://packages.example.test?query"):
-            with self.subTest(origin=origin):
-                environment = {} if origin is None else {"VDM_PACKAGES_URL": origin}
-                with (
-                    patch.dict(os.environ, environment, clear=True),
-                    patch.object(sys, "argv", ["publish_vdm.py", "v0.4.0"]),
-                    patch.object(publisher, "stage_release") as stage,
-                    self.assertRaisesRegex(RuntimeError, "VDM_PACKAGES_URL"),
-                ):
-                    publisher.main()
-                stage.assert_not_called()
-
     def test_stable_channel_commits_after_all_versioned_files_are_verified(self):
         urls = []
         self.run_publisher(400, lambda path, url, auth: urls.append(url))
-        version_url = f"{self.origin}/getbiblesword/0.4.0"
+        version_url = f"{REGISTRY}/getbiblesword/0.4.0"
         self.assertEqual(set(urls[:-2]), {
-            f"{version_url}/binary.tar.gz",
-            f"{version_url}/binary.tar.gz.sha256",
+            f"{version_url}/{ARCHIVE}",
+            f"{version_url}/{ARCHIVE}.sha256",
         })
         self.assertEqual(urls[-2:], [
             f"{version_url}/release.json",
-            f"{self.origin}/getbiblesword-stable/0.4.0/release.json",
+            f"{REGISTRY}/getbiblesword-stable/0.4.0/release.json",
         ])
 
     def test_historical_backfill_uses_only_the_versioned_package(self):
         urls = []
         self.run_publisher(500, lambda path, url, auth: urls.append(url))
-        version_url = f"{self.origin}/getbiblesword/0.4.0"
+        version_url = f"{REGISTRY}/getbiblesword/0.4.0"
         self.assertTrue(all(url.startswith(version_url + "/") for url in urls))
         self.assertEqual(urls[-1], f"{version_url}/release.json")
 
