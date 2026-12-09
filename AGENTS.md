@@ -196,8 +196,10 @@ GitHub commit message.
 
 After a successful release workflow on push, `distribute.yml` mirrors the
 existing GitHub Release assets to the public VDM `getBible/getbiblesword`
-generic package. It also archives the exact tagged getBibleSword source.
-`getbiblesword-stable` advertises the verified current release. Run **Publish
+generic package. Each numbered version includes the tagged getBibleSword source
+and a version-specific `INSTALL.md` rendered from `docs/package-install.md.in`.
+The publisher writes `release.json` after verifying the files. Consumers can
+select the highest numeric release with that manifest. Run **Publish
 getBibleSword to VDM** on `main` with an existing tag to backfill or retry.
 The publisher reads the organization Actions variables `VDM_PACKAGES_URL`
 (the registry's HTTPS origin) and `VDM_PACKAGES_USER`, and the organization

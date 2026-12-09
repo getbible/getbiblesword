@@ -1,0 +1,51 @@
+# Install getBibleSword @VERSION@ on Linux
+
+Applications can call the `getbiblesword` executable to read installed CrossWire SWORD modules. Download the archive for the machine that will **run** the application. Each archive includes the CLI, the `getbiblesword-v1` validator and the native C library.
+
+| Linux host | Binary archive | SHA-256 |
+| --- | --- | --- |
+| x86-64 (Intel/AMD) | [Download x86-64](@REGISTRY_ORIGIN@/api/packages/getBible/generic/getbiblesword/@VERSION@/getbiblesword-@VERSION@-linux-x86_64.tar.gz) | [Checksum](@REGISTRY_ORIGIN@/api/packages/getBible/generic/getbiblesword/@VERSION@/getbiblesword-@VERSION@-linux-x86_64.tar.gz.sha256) |
+| ARM64 (AArch64) | [Download ARM64](@REGISTRY_ORIGIN@/api/packages/getBible/generic/getbiblesword/@VERSION@/getbiblesword-@VERSION@-linux-arm64.tar.gz) | [Checksum](@REGISTRY_ORIGIN@/api/packages/getBible/generic/getbiblesword/@VERSION@/getbiblesword-@VERSION@-linux-arm64.tar.gz.sha256) |
+
+## Install the command-line tools
+
+Run this block on the Linux host as the account that runs your application. It selects the correct archive, checks its SHA-256, and installs the tools in `$HOME/.local/bin`. It requires `curl`, `tar`, `sha256sum`, and `install`. Downloads are public and this install runs without `sudo`. Running the optional validator requires Python 3.
+
+```sh
+(
+    set -eu
+    version='@VERSION@'
+    base='@REGISTRY_ORIGIN@/api/packages/getBible/generic/getbiblesword/@VERSION@'
+    case "$(uname -s)/$(uname -m)" in
+        Linux/x86_64|Linux/amd64) arch=x86_64 ;;
+        Linux/aarch64|Linux/arm64) arch=arm64 ;;
+        *) echo "Unsupported platform: $(uname -s) $(uname -m)" >&2; exit 1 ;;
+    esac
+    archive="getbiblesword-${version}-linux-${arch}.tar.gz"
+    tmp=$(mktemp -d)
+    trap 'rm -rf -- "$tmp"' EXIT
+    cd "$tmp"
+    curl -fsSLO --retry 3 "$base/$archive"
+    curl -fsSLO --retry 3 "$base/$archive.sha256"
+    sha256sum --check --strict "$archive.sha256"
+    tar -xzf "$archive" ./usr/bin/getbiblesword ./usr/bin/getbiblesword-v1
+    install -d "$HOME/.local/bin"
+    install -m 0755 usr/bin/getbiblesword usr/bin/getbiblesword-v1 "$HOME/.local/bin/"
+    "$HOME/.local/bin/getbiblesword" version
+)
+```
+
+The final command should report `getBibleSword @VERSION@`. Set the application's executable path to `$HOME/.local/bin/getbiblesword`, expanding `$HOME` to the service account's actual home directory in configuration files. For interactive use, run `export PATH="$HOME/.local/bin:$PATH"`.
+
+## Configure a builder
+
+| Application | Executable setting |
+| --- | --- |
+| getBible v3 Builder | `export GETBIBLESWORD_BIN="$HOME/.local/bin/getbiblesword"` |
+| getBible Study Builder | `export STUDY_BUILDER_GETBIBLESWORD="$HOME/.local/bin/getbiblesword"` |
+
+Use the release version your application supports. Run `"$HOME/.local/bin/getbiblesword" contract` to inspect its NDJSON contract. Modules are installed separately. For a system with modules under `/usr/share/sword`, list them with `"$HOME/.local/bin/getbiblesword" list --sword-path /usr/share/sword`.
+
+## Automated downloads
+
+Pin the numbered URL for a reproducible build. The release manifest records the SHA-256 digest of each binary archive, its checksum file and the source archives. To follow the latest complete release, choose the highest numeric `X.Y.Z` in the package's versions catalogue that contains `release.json`. [This release's manifest](@REGISTRY_ORIGIN@/api/packages/getBible/generic/getbiblesword/@VERSION@/release.json) · [All getBibleSword versions](@REGISTRY_ORIGIN@/getBible/-/packages/generic/getbiblesword/versions)

@@ -59,16 +59,19 @@ jobs:
         shell: bash
         run: |
           base="${VDM_PACKAGES_URL%/}"
-          channel="$base/getBible/-/packages/generic/getbiblesword-stable"
-          stable_page=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$channel")
-          version="${stable_page##*/}"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # A published fixture remains available while a new VERSION is still a candidate.
+          version=0.4.0
           release="$base/api/packages/getBible/generic/getbiblesword/$version"
+          fetch=(curl -fsSL --retry 3 --connect-timeout 15 --max-time 120)
+          "${fetch[@]}" -o release.json "$release/release.json"
+          jq -e --arg version "$version" '.schema == "getbiblesword-distribution/v1" and .version == $version' release.json >/dev/null
           for arch in x86_64 arm64; do
             archive="getbiblesword-$version-linux-$arch.tar.gz"
-            curl -fsSLO --retry 3 "$release/$archive"
-            curl -fsSLO --retry 3 "$release/$archive.sha256"
-            sha256sum "$archive" | diff - "$archive.sha256"
+            "${fetch[@]}" -O "$release/$archive"
+            "${fetch[@]}" -O "$release/$archive.sha256"
+            digest=$(jq -er --arg file "$archive" '.assets[$file]' release.json)
+            printf '%s  %s\n' "$digest" "$archive" | diff - "$archive.sha256"
+            sha256sum --check --strict "$archive.sha256"
             echo "Verified $archive"
           done
 
