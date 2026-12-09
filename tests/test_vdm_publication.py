@@ -4,6 +4,8 @@
 import hashlib
 import json
 import os
+import subprocess
+from contextlib import chdir
 from pathlib import Path
 import sys
 import tempfile
@@ -155,11 +157,38 @@ class ReleaseManifestTests(unittest.TestCase):
         self.assertFalse((self.directory / "release.json").exists())
 
 
-class StableChannelTests(unittest.TestCase):
-    def run_publisher(self, latest_id, transfer):
+class InstallGuideTests(unittest.TestCase):
+    def test_historical_backfill_uses_original_guide_and_new_release_uses_its_tagged_guide(self):
+        with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
+            def git(*args):
+                return subprocess.check_output(['git', *args], text=True).strip()
+
+            git('init', '-q')
+            git('config', 'user.name', 'Test')
+            git('config', 'user.email', 'test@example.org')
+            git('commit', '--allow-empty', '-qm', 'Release before install guide')
+            old_commit = git('rev-parse', 'HEAD')
+            guide = Path('docs/package-install.md.in')
+            guide.parent.mkdir()
+            for revision in ('First', 'Second', 'Third'):
+                guide.write_text(f'{revision}: @REGISTRY_ORIGIN@/package/@VERSION@\n', encoding='utf-8')
+                git('add', str(guide))
+                git('commit', '-qm', revision)
+                if revision == 'Second':
+                    release_commit = git('rev-parse', 'HEAD')
+
+            for commit, expected in ((old_commit, 'First'), (release_commit, 'Second')):
+                with self.subTest(commit=commit):
+                    publisher.write_install_guide(commit, '0.4.0', 'https://packages.example', Path('.'))
+                    self.assertEqual(Path('INSTALL.md').read_text(), f'{expected}: https://packages.example/package/0.4.0\n')
+
+
+class PublicationOrderTests(unittest.TestCase):
+    def run_publisher(self, transfer):
         manifest = {
             "version": "0.4.0",
             "release_id": 400,
+            "source_commit": "c" * 40,
             "assets": {ARCHIVE: "a" * 64, ARCHIVE + ".sha256": "b" * 64},
         }
         environment = {
@@ -171,33 +200,24 @@ class StableChannelTests(unittest.TestCase):
             patch.dict(os.environ, environment),
             patch.object(sys, "argv", ["publish_vdm.py", "v0.4.0"]),
             patch.object(publisher, "stage_release", return_value=manifest),
+            patch.object(publisher, "write_install_guide"),
             patch.object(publisher, "publish_file", side_effect=transfer),
-            patch.object(publisher, "gh_api", return_value={"id": latest_id}),
             patch("builtins.print"),
         ):
             publisher.main()
 
-    def test_stable_channel_commits_after_all_versioned_files_are_verified(self):
+    def test_versioned_manifest_is_published_last_in_the_same_package(self):
         urls = []
-        self.run_publisher(400, lambda path, url, auth: urls.append(url))
+        self.run_publisher(lambda path, url, auth: urls.append(url))
         version_url = f"{REGISTRY}/getbiblesword/0.4.0"
-        self.assertEqual(set(urls[:-2]), {
+        self.assertEqual(urls, [
             f"{version_url}/{ARCHIVE}",
             f"{version_url}/{ARCHIVE}.sha256",
-        })
-        self.assertEqual(urls[-2:], [
+            f"{version_url}/INSTALL.md",
             f"{version_url}/release.json",
-            f"{REGISTRY}/getbiblesword-stable/0.4.0/release.json",
         ])
 
-    def test_historical_backfill_uses_only_the_versioned_package(self):
-        urls = []
-        self.run_publisher(500, lambda path, url, auth: urls.append(url))
-        version_url = f"{REGISTRY}/getbiblesword/0.4.0"
-        self.assertTrue(all(url.startswith(version_url + "/") for url in urls))
-        self.assertEqual(urls[-1], f"{version_url}/release.json")
-
-    def test_partial_publication_never_promotes_a_release(self):
+    def test_partial_publication_stops_before_the_completion_manifest(self):
         attempted = []
 
         def fail_archive(path, url, auth):
@@ -205,7 +225,7 @@ class StableChannelTests(unittest.TestCase):
             raise RuntimeError("failed readback")
 
         with self.assertRaisesRegex(RuntimeError, "failed readback"):
-            self.run_publisher(400, fail_archive)
+            self.run_publisher(fail_archive)
         self.assertNotIn("release.json", attempted)
 
 

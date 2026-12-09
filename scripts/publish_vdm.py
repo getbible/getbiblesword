@@ -95,6 +95,28 @@ def stage_release(tag, directory):
     return prepare_release(tag, metadata, commit, directory)
 
 
+def write_install_guide(commit, version, origin, directory):
+    """Use the tagged instructions, or the original guide for releases predating it."""
+    path = 'docs/package-install.md.in'
+    source = f'{commit}:{path}'
+    if subprocess.run(['git', 'cat-file', '-e', source], stderr=subprocess.DEVNULL).returncode:
+        additions = subprocess.check_output([
+            'git', 'log', '--first-parent', '--reverse', '--diff-filter=A',
+            '--format=%H', 'HEAD', '--', path,
+        ], text=True).splitlines()
+        if not additions:
+            raise RuntimeError(f'No committed package guide in publisher history: {path}')
+        first_guide = additions[0]
+        ancestry = subprocess.run(['git', 'merge-base', '--is-ancestor', first_guide, commit])
+        if ancestry.returncode != 1:
+            raise RuntimeError(f'Expected the tagged package guide at {source}')
+        source = f'{first_guide}:{path}'
+    guide = subprocess.check_output(['git', 'show', source], text=True, encoding='utf-8')
+    (directory / 'INSTALL.md').write_text(
+        guide.replace('@VERSION@', version).replace('@REGISTRY_ORIGIN@', origin), encoding='utf-8',
+    )
+
+
 def http_transfer(url, destination=None, source=None, auth=None):
     command = ['curl', '--disable', '--silent', '--show-error', '--proto', '=https',
                '--connect-timeout', '15', '--max-time', '240', '--write-out', '%{http_code}']
@@ -158,14 +180,12 @@ def main():
         manifest = stage_release(args.tag, directory)
         version = manifest['version']
         auth = f'{user}:{token}'
-        for name in [*sorted(manifest['assets']), 'release.json']:
+        write_install_guide(manifest['source_commit'], version, origin.rstrip('/'), directory)
+        # Keep existing machine manifests immutable when adding human-readable instructions.
+        for name in [*sorted(manifest['assets']), 'INSTALL.md', 'release.json']:
             url = f'{registry}/getbiblesword/{version}/{name}'
             publish_file(directory / name, url, auth)
             print(f'Verified {url}', flush=True)
-        if gh_api('releases/latest')['id'] == manifest['release_id']:
-            url = f'{registry}/getbiblesword-stable/{version}/release.json'
-            publish_file(directory / 'release.json', url, auth)
-            print(f'Verified stable channel {url}', flush=True)
 
 
 if __name__ == '__main__':

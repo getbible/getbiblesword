@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 
-# Preserve publication order and serialize stable-channel promotions and backfills.
+# Serialize publications and backfills without dropping queued runs.
 concurrency:
   group: getbiblesword-vdm-publication
   queue: max
