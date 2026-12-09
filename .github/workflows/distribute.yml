@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-2.0-only
+name: Publish getBibleSword to VDM
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable GitHub release tag (defaults to the current release)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+# Preserve publication order and serialize stable-channel promotions and backfills.
+concurrency:
+  group: getbiblesword-vdm-publication
+  queue: max
+
+jobs:
+  publish:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select published release
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$RELEASE_RUN_SHA" ]]; then
+            tag="v$(git show "${RELEASE_RUN_SHA}:VERSION")"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            tag="$INPUT_TAG"
+          else
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Verify release, publish immutable files, and verify public downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.select.outputs.tag }}
+          VDM_PACKAGES_URL: ${{ vars.VDM_PACKAGES_URL }}
+          VDM_PACKAGES_USER: ${{ vars.VDM_PACKAGES_USER }}
+          VDM_PACKAGES_TOKEN: ${{ secrets.VDM_PACKAGES_TOKEN }}
+        run: python3 scripts/publish_vdm.py "$RELEASE_TAG"

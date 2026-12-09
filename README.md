@@ -37,24 +37,32 @@ new identifier and schema directory rather than silently changing v1.
 
 ## Download
 
-Linux release archives are published for `x86_64` and `arm64`, with a separate
-SHA-256 file for each archive. This example downloads and verifies the current
-version for the host architecture:
+VDM distributes immutable Linux release archives for `x86_64` and `arm64` in
+its public `getBible` package registry. To install a specific release into a
+staging directory, run the following in Bash. No registry login is required.
 
-```sh
-version="$(curl -fsSL https://raw.githubusercontent.com/getbible/getbiblesword/main/VERSION)"
+```bash
+set -euo pipefail
+version=0.4.0
 case "$(uname -m)" in
     x86_64) architecture=x86_64 ;;
     aarch64|arm64) architecture=arm64 ;;
     *) printf 'Unsupported architecture: %s\n' "$(uname -m)" >&2; exit 1 ;;
 esac
 archive="getbiblesword-${version}-linux-${architecture}.tar.gz"
-base="https://github.com/getbible/getbiblesword/releases/download/v${version}"
-curl -fLO "${base}/${archive}"
-curl -fLO "${base}/${archive}.sha256"
-sha256sum --check "${archive}.sha256"
+base="https://get.vastdevelopmentmethod.com/api/packages/getBible/generic/getbiblesword/${version}"
+curl -fsSLO "${base}/${archive}"
+curl -fsSLO "${base}/${archive}.sha256"
+sha256sum --check --strict "${archive}.sha256"
 tar -xzf "$archive"
 ```
+
+The [stable channel](https://get.vastdevelopmentmethod.com/getBible/-/packages/generic/getbiblesword-stable)
+redirects to its published version. Consumers can retrieve `release.json`
+at the versioned package URL above to read the SHA-256 of every asset, the
+source commit and the upstream release ID. The package also includes the
+corresponding getBibleSword and CrossWire SWORD source. The GitHub Release
+continues to carry the original binary and SWORD source files.
 
 The archive uses a `/usr` install prefix. Extract it into a staging directory or
 install it with the package/deployment method appropriate for the target system.
